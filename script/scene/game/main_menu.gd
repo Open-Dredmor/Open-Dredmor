@@ -1,5 +1,7 @@
 extends Control
 
+const MenuAssetGenerator = preload("res://script/singleton/menu_asset_generator.gd")
+
 static func init_container():
 	return Control.new()
 
@@ -24,6 +26,7 @@ func _ready():
 	call_deferred("_build_gui")
 
 func _build_gui():
+	await MenuAssetGenerator.ensure_generated()
 	var container = get_node("/root/Container")
 	container.set_size(OD.Settings.display_size())
 	assets = OD.Assets.main_menu()

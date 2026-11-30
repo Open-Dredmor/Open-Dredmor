@@ -94,6 +94,8 @@ func _resolve_case_insensitive(base_directory, relative_path):
 	return current if FileAccess.file_exists(current) else null
 
 func resolve(relative_path, internal = false):
+	if str(relative_path).begins_with("user://"):
+		return relative_path
 	if internal:
 		return "res://asset/" + relative_path
 	if _resolve_cache.has(relative_path):

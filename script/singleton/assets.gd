@@ -1,5 +1,7 @@
 extends Node
 
+const MenuAssetGenerator = preload("res://script/singleton/menu_asset_generator.gd")
+
 var CELL_PIXEL_HEIGHT = 32
 var CELL_PIXEL_WIDTH = 32
 
@@ -12,7 +14,7 @@ func _button_textures(lookup,internal=false):
 				images[key] = loaded_texture
 	return images
 
-func main_menu():	
+func main_menu():
 	var paths = OD.Resources.paths.main_menu
 	var background_entries = []
 	for entry in paths.backgrounds:
@@ -29,13 +31,13 @@ func main_menu():
 		backgrounds = background_entries,
 		title = OD.Load.image(paths.title),
 		chrome = OD.Load.image(paths.chrome),
-		new_game_button = _button_textures(paths.button.new_game, true),
-		load_game_button = _button_textures(paths.button.load_game, true),
-		high_scores_button = _button_textures(paths.button.high_scores, true),
-		import_saves_button = _button_textures(paths.button.import_saves, true),
-		settings_button = _button_textures(paths.button.settings, true),
-		quit_button = _button_textures(paths.button.quit, true),
-		blank_plate = OD.Load.image(paths.button.blank, true),		
+		new_game_button = _button_textures(paths.button.new_game),
+		load_game_button = _button_textures(paths.button.load_game),
+		high_scores_button = _button_textures(paths.button.high_scores),
+		import_saves_button = _button_textures(paths.button.import_saves),
+		settings_button = _button_textures(paths.button.settings),
+		quit_button = _button_textures(paths.button.quit),
+		blank_plate = OD.Load.image(paths.button.blank),		
 		background_button = _button_textures(paths.button.cycle_background),
 	}	
 	
