@@ -1,6 +1,7 @@
 extends Control
 
 const SaveManagerScript = preload("res://script/instance/save_manager.gd")
+const ConfirmationPanelScript = preload("res://script/instance/ui/confirmation_panel.gd")
 
 static func init_container():
 	return Control.new()
@@ -30,7 +31,7 @@ var _title_label = null
 var _skill_icon_rects = []
 var _load_button = null
 var _delete_button = null
-var _delete_dialog: ConfirmationDialog
+var _delete_dialog: ConfirmationPanelScript
 var _pending_delete_path = ""
 var _back_button = null
 
@@ -189,10 +190,7 @@ func _build_gui():
 	_delete_button.pressed.connect(_on_DeleteButton_pressed)
 	widgets_panel.add_child(_delete_button)
 
-	_delete_dialog = ConfirmationDialog.new()
-	_delete_dialog.title = "Delete Save"
-	_delete_dialog.ok_button_text = "Delete"
-	_delete_dialog.exclusive = true
+	_delete_dialog = ConfirmationPanelScript.new()
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
 	_delete_dialog.canceled.connect(func(): _pending_delete_path = "")
 	add_child(_delete_dialog)
@@ -358,13 +356,11 @@ func _show_fallback_preview(save_entry):
 	_details_label.text = save_entry.details
 
 func _on_DeleteButton_pressed():
-	if _selected_index < 0 or _selected_index >= _saves.size():
+	if _delete_dialog.visible or _selected_index < 0 or _selected_index >= _saves.size():
 		return
 	var save_entry = _saves[_selected_index]
 	_pending_delete_path = save_entry.path
-	_delete_dialog.dialog_text = "Delete the save for %s? This cannot be undone." % save_entry.name
-	_delete_dialog.popup_centered()
-	_delete_dialog.get_cancel_button().grab_focus()
+	_delete_dialog.show_prompt("Delete Save", "Delete the save for %s? This cannot be undone." % save_entry.name, "Delete")
 
 func _on_delete_confirmed():
 	if _pending_delete_path.is_empty():
