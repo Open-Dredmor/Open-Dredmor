@@ -30,6 +30,8 @@ var _title_label = null
 var _skill_icon_rects = []
 var _load_button = null
 var _delete_button = null
+var _delete_dialog: ConfirmationDialog
+var _pending_delete_path = ""
 var _back_button = null
 
 func _ready():
@@ -187,9 +189,19 @@ func _build_gui():
 	_delete_button.pressed.connect(_on_DeleteButton_pressed)
 	widgets_panel.add_child(_delete_button)
 
+	_delete_dialog = ConfirmationDialog.new()
+	_delete_dialog.title = "Delete Save"
+	_delete_dialog.ok_button_text = "Delete"
+	_delete_dialog.exclusive = true
+	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	_delete_dialog.canceled.connect(func(): _pending_delete_path = "")
+	add_child(_delete_dialog)
+
 	_refresh_saves()
 
 func _unhandled_input(event):
+	if _delete_dialog != null and _delete_dialog.visible:
+		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("cancel"):
 		get_viewport().set_input_as_handled()
 		_on_BackButton_pressed()
@@ -348,7 +360,17 @@ func _show_fallback_preview(save_entry):
 func _on_DeleteButton_pressed():
 	if _selected_index < 0 or _selected_index >= _saves.size():
 		return
-	DirAccess.remove_absolute(_saves[_selected_index].path)
+	var save_entry = _saves[_selected_index]
+	_pending_delete_path = save_entry.path
+	_delete_dialog.dialog_text = "Delete the save for %s? This cannot be undone." % save_entry.name
+	_delete_dialog.popup_centered()
+	_delete_dialog.get_cancel_button().grab_focus()
+
+func _on_delete_confirmed():
+	if _pending_delete_path.is_empty():
+		return
+	DirAccess.remove_absolute(_pending_delete_path)
+	_pending_delete_path = ""
 	_refresh_saves()
 
 func _on_save_activated(index):
