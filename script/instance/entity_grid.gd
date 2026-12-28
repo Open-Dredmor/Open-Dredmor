@@ -631,7 +631,7 @@ func _execute_script_action(action, player_cell):
 				elif action.has("png"):
 					created_node = OD.Load.animation(action.png)
 				elif create_type == "monster":
-					var monster = OD.Database.get_monster(action.get("name", "")) if action.has("name") else OD.Database.get_random_monster()
+					var monster = OD.Database.get_monster(action.get("name", "")) if action.has("name") else OD.Database.get_random_monster_for_floor(floor_level)
 					if monster != null:
 						var palette_path = monster.palette.name if monster.has("palette") and monster.palette.has("name") else null
 						created_node = OD.Load.animation(monster.idleSprite.down, palette_path)
@@ -982,19 +982,10 @@ func maybe_spawn_periodic_monster(player_position, target_floor_level = -1, turn
 	if pool.is_empty() or OD.Database == null:
 		return null
 	var chosen_cell = pool[randi() % pool.size()]
-	var mon_definition = null
-	for _try in range(12):
-		var candidate = OD.Database.get_random_monster()
-		if typeof(candidate) == TYPE_DICTIONARY and candidate.has("name") and OD.Database.get_monster(str(candidate.name)) != null:
-			var candidate_level = str(candidate.get("level", "0")).to_int()
-			if candidate_level <= max(1, lvl + 1):
-				mon_definition = candidate
-				break
-	if mon_definition == null:
-		mon_definition = OD.Database.get_monster("Diggle")
-	if mon_definition == null or not mon_definition.has("name"):
+	var monster_definition = OD.Database.get_random_monster_for_floor(lvl)
+	if monster_definition == null or not monster_definition.has("name"):
 		return null
-	return spawn_monster_at(str(mon_definition.name), chosen_cell.x, chosen_cell.y, lvl, true)
+	return spawn_monster_at(str(monster_definition.name), chosen_cell.x, chosen_cell.y, lvl, true)
 
 func tick_traps():
 	var ticked = 0

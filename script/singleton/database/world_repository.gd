@@ -2,6 +2,8 @@ extends RefCounted
 
 var monsters_by_name = {}
 var monster_list = []
+var normal_monster_list = []
+var normal_monsters_by_level = {}
 var tweaks = {}
 var branches_by_id = {}
 var branches_by_name = {}
@@ -32,6 +34,11 @@ func _merge_monster_variant(parent_monster, variant_monster):
 			merged[key] = variant_monster[key]
 	return merged
 
+func is_monster_special(monster):
+	if typeof(monster) != TYPE_DICTIONARY:
+		return true
+	return int(monster.get("special", 0)) == 1
+
 func _build_monsters(cache):
 	monsters_by_name = {}
 	for monster in cache.monsters:
@@ -44,14 +51,69 @@ func _build_monsters(cache):
 				if typeof(child) == TYPE_DICTIONARY and child.has("name"):
 					monsters_by_name[child.name] = _merge_monster_variant(monster, child)
 	monster_list = monsters_by_name.values()
+	normal_monster_list = []
+	normal_monsters_by_level = {}
+	for monster in monster_list:
+		if is_monster_special(monster):
+			continue
+		normal_monster_list.append(monster)
+		var monster_level = int(str(monster.get("level", "0")).to_int())
+		if not normal_monsters_by_level.has(monster_level):
+			normal_monsters_by_level[monster_level] = []
+		normal_monsters_by_level[monster_level].append(monster)
 
 func get_monster(monster_name):
 	return monsters_by_name[monster_name] if monsters_by_name.has(monster_name) else null
 
-func get_random_monster():
+func get_random_monster(floor_level = -1):
+	if floor_level >= 1:
+		return get_random_monster_for_floor(floor_level)
+	if not normal_monster_list.is_empty():
+		return normal_monster_list[randi() % normal_monster_list.size()]
 	if monster_list.is_empty():
 		return null
 	return monster_list[randi() % monster_list.size()]
+
+func get_random_monster_for_floor(floor_level = 1):
+	if normal_monster_list.is_empty():
+		return get_monster("Diggle")
+	var target_level = max(0, int(floor_level) - 1)
+	var weighted_levels = []
+	if target_level == 0:
+		weighted_levels = [
+			{ level = 0, weight = 75 },
+			{ level = 1, weight = 25 }
+		]
+	else:
+		weighted_levels = [
+			{ level = target_level, weight = 60 },
+			{ level = target_level - 1, weight = 25 },
+			{ level = target_level + 1, weight = 15 }
+		]
+	var total_weight = 0
+	var available = []
+	for bucket in weighted_levels:
+		if normal_monsters_by_level.has(bucket.level) and not normal_monsters_by_level[bucket.level].is_empty():
+			available.append(bucket)
+			total_weight += bucket.weight
+	if total_weight > 0:
+		var roll = randi() % total_weight
+		var cumulative = 0
+		for bucket in available:
+			cumulative += bucket.weight
+			if roll < cumulative:
+				var level_pool = normal_monsters_by_level[bucket.level]
+				return level_pool[randi() % level_pool.size()]
+	var best_distance = 999
+	var best_pool = []
+	for level_key in normal_monsters_by_level.keys():
+		var distance = abs(int(level_key) - target_level)
+		if distance < best_distance:
+			best_distance = distance
+			best_pool = normal_monsters_by_level[level_key]
+	if not best_pool.is_empty():
+		return best_pool[randi() % best_pool.size()]
+	return get_monster("Diggle")
 
 func _build_tweaks(cache):
 	tweaks = {}
@@ -129,6 +191,8 @@ func _parse_room_layout(room):
 				else:
 					doors.down.append({ x = col_index, y = row_index, kind = "down" })
 	var flags = room.flags if room.has("flags") and typeof(room.flags) == TYPE_DICTIONARY else {}
+	var is_generic = bool(room.get("_from_rooms_dat", false))
+	var default_weight = 20 if is_generic else 10
 	return {
 		id = -1,
 		name = room.name,
@@ -144,6 +208,8 @@ func _parse_room_layout(room):
 		notraps = flags.has("notraps") and int(flags.notraps) == 1,
 		notreasure = flags.has("notreasure") and int(flags.notreasure) == 1,
 		nomonsters = flags.has("nomonsters") and int(flags.nomonsters) == 1,
+		is_generic = is_generic,
+		weight = max(1, int(room.get("weight", default_weight))),
 		genhint = flags.get("genhint", ""),
 		doors = doors,
 		floor_cells = floor_cells

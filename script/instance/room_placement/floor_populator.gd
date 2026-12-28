@@ -153,19 +153,29 @@ static func _collect_flagged_cells(entity_grid, placements, flag_name):
 	cells.shuffle()
 	return cells
 
-static func _pick_valid_item_from_pool(pool, max_level):
+static func _pick_valid_item_from_pool(pool, max_level, allow_craft_output = false):
 	if pool.is_empty():
 		return null
 	var leveled = []
-	var fallback = []
+	var lowest_level = 999
+	var lowest_entries = []
 	for entry in pool:
+		if bool(entry.get("special", false)) or bool(entry.get("is_artifact", false)):
+			continue
+		if not allow_craft_output and bool(entry.get("craft_output", false)):
+			continue
 		var icon_path = entry.get("icon", "")
 		if icon_path == "" or not OD.Load.exists(icon_path):
 			continue
-		fallback.append(entry)
-		if entry.get("level", 1) <= max_level:
+		var entry_level = int(entry.get("level", 1))
+		if entry_level <= max_level:
 			leveled.append(entry)
-	var source = leveled if not leveled.is_empty() else fallback
+		if entry_level < lowest_level:
+			lowest_level = entry_level
+			lowest_entries = [entry]
+		elif entry_level == lowest_level:
+			lowest_entries.append(entry)
+	var source = leveled if not leveled.is_empty() else lowest_entries
 	if source.is_empty():
 		return null
 	return source[randi() % source.size()]
@@ -181,7 +191,6 @@ static func _roll_treasure_loot(floor_level):
 	var potion_max = int(OD.Database.get_tweak("potion roll max", 519))
 	var lockpick_max = int(OD.Database.get_tweak("lockpick roll max", 559))
 	var mushroom_max = int(OD.Database.get_tweak("mushroom roll max", 649))
-	var max_level = floor_level + 2
 
 	var artifact_percent = clamp(float(OD.Database.get_tweak("item power granting chance", 4)) / 100.0, 0.0, 0.25)
 
@@ -192,9 +201,11 @@ static func _roll_treasure_loot(floor_level):
 	if roll <= ring_max:
 		return OD.Database.roll_floor_loot(floor_level, "ring", artifact_percent)
 	if roll <= ammo_max:
-		return OD.Database.roll_floor_loot(floor_level, "bolts", 0.0)
+		var ammo_kind = "bolts" if randi() % 2 == 0 else "thrown"
+		return OD.Database.roll_floor_loot(floor_level, ammo_kind, 0.0)
 	if roll <= food_max:
-		return OD.Database.roll_floor_loot(floor_level, "food", 0.0)
+		var food_kind = "booze" if randi() % 3 == 0 else "food"
+		return OD.Database.roll_floor_loot(floor_level, food_kind, 0.0)
 	if roll <= potion_max:
 		return OD.Database.roll_floor_loot(floor_level, "potion", 0.0)
 	if roll <= lockpick_max:
@@ -229,6 +240,7 @@ static func _populate_floor_loot_and_traps(entity_grid, placements, floor_level,
 		if loot_data != null:
 			entity_grid.add_loot_item(cell.x, cell.y, loot_data)
 
+	var max_supply_level = floor_level + 1 if floor_level <= 2 else floor_level + 2
 	var reagent_pool = []
 	reagent_pool.append_array(OD.Database.get_items_by_category("reagent"))
 	reagent_pool.append_array(OD.Database.get_items_by_category("component"))
@@ -237,9 +249,11 @@ static func _populate_floor_loot_and_traps(entity_grid, placements, floor_level,
 		var cell = _take_random_cell(treasure_cells, used_cells)
 		if cell == null:
 			break
-		var reagent_item = _pick_valid_item_from_pool(reagent_pool, floor_level + 2)
+		var reagent_item = _pick_valid_item_from_pool(reagent_pool, max_supply_level, true)
 		if reagent_item != null:
-			entity_grid.add_loot_item(cell.x, cell.y, { kind = "item", item = reagent_item })
+			var reagent_instance = OD.Database.create_item_instance(reagent_item)
+			if reagent_instance != null:
+				entity_grid.add_loot_item(cell.x, cell.y, { kind = "item", item = reagent_instance })
 
 	var target_zorkmids = int(ceil(float(max(0, int(OD.Database.get_tweak("zorkmids per level", 210)))) * scale_factor))
 	var zorkmids_remaining = target_zorkmids
@@ -258,9 +272,11 @@ static func _populate_floor_loot_and_traps(entity_grid, placements, floor_level,
 		var cell = _take_random_cell(treasure_cells, used_cells)
 		if cell == null:
 			break
-		var food_item = _pick_valid_item_from_pool(food_pool, floor_level + 2)
+		var food_item = _pick_valid_item_from_pool(food_pool, max_supply_level, false)
 		if food_item != null:
-			entity_grid.add_loot_item(cell.x, cell.y, { kind = "item", item = food_item })
+			var food_instance = OD.Database.create_item_instance(food_item)
+			if food_instance != null:
+				entity_grid.add_loot_item(cell.x, cell.y, { kind = "item", item = food_instance })
 
 static func _populate_floor_decals(entity_grid, placements, no_grind):
 	var valid_decals = []
@@ -346,7 +362,7 @@ static func _spawn_element(entity_grid, cell, element_type):
 	var asset = OD.Assets.element(actual_type)
 	if asset == null:
 		return false
-	entity_grid.add_element(cell.x, cell.y, actual_type, asset)
+	entity_grid.add_element(cell.x, cell.y, actual_type, asset, { floor_level = entity_grid.floor_level })
 	return true
 
 static func _spawn_blocker_prop(entity_grid, cell):
@@ -405,17 +421,11 @@ static func _populate_wizard_portal(entity_grid, all_eligible_cells, used_cells)
 static func _pick_floor_monster(floor_level):
 	if OD.Database == null:
 		return null
-	for _try in range(12):
-		var candidate = OD.Database.get_random_monster()
-		if typeof(candidate) == TYPE_DICTIONARY and candidate.has("name") and OD.Database.get_monster(str(candidate.name)) != null:
-			var lvl = str(candidate.get("level", "0")).to_int()
-			if lvl <= max(1, int(floor_level) + 1):
-				return candidate
-	return OD.Database.get_monster("Diggle")
+	return OD.Database.get_random_monster_for_floor(floor_level)
 
 static func _populate_monsters_in_room(entity_grid, placement, floor_level, no_grind, min_per_room, max_extra):
 	var layout = placement.layout
-	if layout.shop or layout.name == "Starting Room":
+	if layout.shop or layout.nomonsters or layout.name == "Starting Room":
 		return
 	var room_cells = []
 	for local_cell in layout.floor_cells:

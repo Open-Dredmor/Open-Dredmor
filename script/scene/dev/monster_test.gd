@@ -182,11 +182,50 @@ func _run_automated_verification():
 	var periodic = _grid.maybe_spawn_periodic_monster(_player.get_grid_position(), 1, 25, false)
 	assert(periodic != null and _grid.get_monsters().size() == count_before + 1)
 
-	var retail_grid = RetailStrategyScript.generate("The Dungeon", 1)
-	var floor_monsters = retail_grid.get_monsters()
-	assert(floor_monsters.size() > 0)
-	_log("Retail Floor 1 spawned " + str(floor_monsters.size()) + " monsters")
-	retail_grid.free()
+	assert(OD.Database.get_room_layout("Room, 5x5") != null)
+	for _trial in range(80):
+		var floor_one_monster = OD.Database.get_random_monster_for_floor(1)
+		assert(floor_one_monster != null)
+		assert(int(floor_one_monster.get("special", 0)) != 1)
+		assert(str(floor_one_monster.get("level", "0")).to_int() <= 1)
+
+	for _floor_trial in range(4):
+		var retail_grid = RetailStrategyScript.generate("The Dungeon", 1)
+		var floor_monsters = retail_grid.get_monsters()
+		assert(floor_monsters.size() > 0)
+		var hostile_count = 0
+		var max_monster_level = 0
+		for spawned_monster in floor_monsters:
+			if spawned_monster is Shopkeeper:
+				continue
+			hostile_count += 1
+			var monster_definition = OD.Database.get_monster(spawned_monster.monster_name)
+			assert(monster_definition != null)
+			assert(int(monster_definition.get("special", 0)) != 1)
+			assert(spawned_monster.monster_level <= 4)
+			max_monster_level = max(max_monster_level, spawned_monster.monster_level)
+		assert(hostile_count > 0)
+		var max_trap_level = 0
+		for trap in retail_grid._traps_by_cell.values():
+			if is_instance_valid(trap):
+				var trap_definition = OD.Database.get_item(str(trap.trap_name))
+				if trap_definition != null:
+					var trap_level = int(trap_definition.get("level", 1))
+					assert(trap_level <= 2)
+					max_trap_level = max(max_trap_level, trap_level)
+		var max_loot_level = 0
+		for loot_list in retail_grid._loot_by_cell.values():
+			for loot_entry in loot_list:
+				var loot_data = loot_entry.get("data", {})
+				if loot_data.get("kind", "") == "item" and loot_data.has("item") and loot_data.item != null:
+					var item_name = str(loot_data.item.get("name", ""))
+					if item_name == "Diggle Egg":
+						continue
+					var loot_level = int(loot_data.item.get("level", 1))
+					assert(loot_level <= 2)
+					max_loot_level = max(max_loot_level, loot_level)
+		_log("Retail Floor 1 spawned " + str(hostile_count) + " monsters (max mon=" + str(max_monster_level) + ", trap=" + str(max_trap_level) + ", loot=" + str(max_loot_level) + ")")
+		retail_grid.free()
 
 	_log("ALL MONSTER AI & SPAWNING CHECKS PASSED!")
 	print("MONSTER_AI_VERIFIED")

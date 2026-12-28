@@ -49,9 +49,10 @@ func debug_info():
 	print("Bounded by (" + str(collision_rect.x1) + ', ' + str(collision_rect.y1) + ") -> (" + str(collision_rect.x2)+", " + str(collision_rect.y2) + ")")
 	z_index += 100
 
-func init(room_database_name):	
-	entity_grid = EntityGrid.new()	
+func init(room_database_name, target_floor_level = 1):
+	entity_grid = EntityGrid.new()
 	entity_grid.init()
+	entity_grid.floor_level = max(1, int(target_floor_level))
 	add_child(entity_grid)
 	
 	_definition = room_database_name if typeof(room_database_name) == TYPE_DICTIONARY else OD.Database.get_room(room_database_name)
@@ -197,7 +198,7 @@ func init(room_database_name):
 					brax_shop = Vector2i(jj, ii)
 				"i":
 					has_floor = true
-					entity_grid.add_shop_pedestal(jj, ii)
+					entity_grid.add_shop_pedestal(jj, ii, entity_grid.floor_level)
 					shop_pedestal_cells.append(Vector2i(jj, ii))
 				"X": # Invisible blocker
 					has_floor = true
@@ -318,7 +319,7 @@ func element_tile_handler(item, x, y):
 	if asset == null:
 		OD.Log.warn("Unhandled element tile type [" + item.type + "]")
 	else:
-		entity_grid.add_element(x, y, item.type, asset)
+		entity_grid.add_element(x, y, item.type, asset, { floor_level = entity_grid.floor_level })
 
 func loot_tile_handler(item, x, y):
 	if not item.has("type"):
@@ -349,9 +350,9 @@ func monster_tile_handler(item, x, y):
 	if item.has('name') and str(item.name) != "":
 		monster_name = str(item.name)
 	else:
-		var random_mon = OD.Database.get_random_monster()
-		if random_mon != null and random_mon.has("name"):
-			monster_name = str(random_mon.name)
+		var random_monster = OD.Database.get_random_monster_for_floor(entity_grid.floor_level)
+		if random_monster != null and random_monster.has("name"):
+			monster_name = str(random_monster.name)
 	if monster_name == "":
 		OD.Log.warn("Unhandled monster tile type [" + str(item.get("name", "")) + "]")
 		return
@@ -369,7 +370,7 @@ func horde_tile_handler(item, x, y):
 
 func pedestal_tile_handler(_item, x, y):
 	var animation = OD.Load.animation(OD.Resources.paths.pedestal)
-	entity_grid.add_element(x, y, "pedestal", animation)
+	entity_grid.add_element(x, y, "pedestal", animation, { floor_level = entity_grid.floor_level })
 
 func custombreakable_tile_handler(item, x, y):
 	var animation = OD.Load.animation(item.png)
@@ -377,7 +378,8 @@ func custombreakable_tile_handler(item, x, y):
 	
 func trap_tile_handler(item, x, y):
 	var trap_name = item.name if item.has("name") else null
-	var trap_definition = OD.Database.get_trap(trap_name)
+	var max_trap_level = max(1, int(entity_grid.floor_level) + 1)
+	var trap_definition = OD.Database.get_trap(trap_name, max_trap_level)
 	entity_grid.add_trap(x, y, trap_definition)
 	
 func possible_doors():

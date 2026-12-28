@@ -200,9 +200,10 @@ func _build_encrusts(cache):
 func _classify_item(item, reagent_set, component_set):
 	if item.has("weapon"):
 		var raw_weapon = item.weapon
-		if typeof(raw_weapon) == TYPE_DICTIONARY and int(raw_weapon.get("thrown", 0)) == 1:
+		var weapon_type = int(item.type) if item.has("type") else -1
+		if weapon_type == 5 or (typeof(raw_weapon) == TYPE_DICTIONARY and int(raw_weapon.get("thrown", 0)) == 1):
 			return { category = "thrown", slot = "thrown" }
-		if item.has("type") and int(item.type) == 7:
+		if weapon_type == 6:
 			return { category = "bolts", slot = "bolts" }
 		return { category = "weapon", slot = "weapon" }
 	if item.has("armour"):
@@ -228,6 +229,41 @@ func _classify_item(item, reagent_set, component_set):
 		return { category = "component", slot = "" }
 	return { category = "misc", slot = "" }
 
+func _derive_level_from_price(category, price):
+	if category == "wand":
+		if price <= 600:
+			return 1
+		if price <= 900:
+			return 2
+		if price <= 1100:
+			return 3
+		if price <= 1600:
+			return 4
+		if price <= 2000:
+			return 5
+		if price <= 2600:
+			return 6
+		if price <= 3200:
+			return 7
+		if price <= 3800:
+			return 8
+		if price <= 5000:
+			return 9
+		return 12
+	if category == "gem":
+		if price <= 200:
+			return 1
+		if price <= 300:
+			return 2
+		if price <= 450:
+			return 3
+		if price <= 700:
+			return 5
+		return 7
+	if category == "potion":
+		return 1 if price <= 200 else 2
+	return 1
+
 func _build_items(cache):
 	items_by_name = {}
 	items_by_category = {}
@@ -242,19 +278,24 @@ func _build_items(cache):
 		if typeof(item) != TYPE_DICTIONARY or not item.has("name"):
 			continue
 		var classification = _classify_item(item, reagent_set, component_set)
-		var desc = ""
+		var description_text = ""
 		if item.has("description") and typeof(item.description) == TYPE_DICTIONARY and item.description.has("text"):
-			desc = item.description.text
+			description_text = item.description.text
 		var effects = []
 		for effect_key in ["effect", "primarybuff", "secondarybuff", "resistbuff", "damagebuff", "targethiteffectbuff", "castSpell"]:
 			if item.has(effect_key):
 				for effect_entry in OD.DataStructure.arrayify(item[effect_key]):
 					effects.append({ kind = effect_key, data = effect_entry })
-		var item_level = 1
+		var item_price = int(item.price.amount) if item.has("price") and typeof(item.price) == TYPE_DICTIONARY and item.price.has("amount") else 0
+		var item_level = -1
 		if item.has("level"):
 			item_level = int(item.level)
 		elif item.has("armour") and typeof(item.armour) == TYPE_DICTIONARY and item.armour.has("level"):
 			item_level = int(item.armour.level)
+		elif item.has("trap") and typeof(item.trap) == TYPE_DICTIONARY and item.trap.has("level"):
+			item_level = int(item.trap.level)
+		if item_level < 0:
+			item_level = _derive_level_from_price(classification.category, item_price)
 		var is_booze = false
 		if item.has("food") and typeof(item.food) == TYPE_DICTIONARY:
 			is_booze = int(item.food.get("mp", 0)) > 0
@@ -272,10 +313,11 @@ func _build_items(cache):
 			type = int(item.type) if item.has("type") else -1,
 			level = item_level,
 			icon = item.iconFile if item.has("iconFile") else "",
-			price = int(item.price.amount) if item.has("price") and typeof(item.price) == TYPE_DICTIONARY and item.price.has("amount") else 0,
-			description = desc,
+			price = item_price,
+			description = description_text,
 			effects = effects,
 			special = item.has("special") and int(item.special) == 1,
+			craft_output = item.has("craftoutput") and int(item.craftoutput) == 1,
 			alchemical = item.has("alchemical") and int(item.alchemical) == 1,
 			is_booze = is_booze,
 			is_artifact = is_artifact,
@@ -309,8 +351,14 @@ func _build_loot():
 			continue
 		var category = str(item_entry.get("category", "misc"))
 		var slot_name = str(item_entry.get("slot", ""))
-		if bool(item_entry.get("is_artifact", false)):
-			loot.artifact.append(item_entry)
+		var is_craft_output = bool(item_entry.get("craft_output", false))
+		var is_artifact = bool(item_entry.get("is_artifact", false))
+		if is_artifact:
+			if not is_craft_output:
+				loot.artifact.append(item_entry)
+			continue
+		if is_craft_output and category != "component" and category != "reagent":
+			continue
 		if category == "weapon":
 			loot.weapon.append(item_entry)
 		elif category == "armour":

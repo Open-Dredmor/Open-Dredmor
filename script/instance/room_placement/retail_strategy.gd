@@ -235,7 +235,7 @@ static func generate_async(_branch_name, floor_level, progress_start = 82.0, pro
 			var percent = lerp(progress_start, progress_end, 0.25 + room_frac * 0.45)
 			await OD.Loading.step("Floor " + str(floor_level) + ": building room " + str(index + 1) + "/" + str(total) + " (" + str(placement.layout.name) + ")", percent)
 		var room = Room.new()
-		room.init(placement.layout.raw if placement.layout.has("raw") and placement.layout.raw != null else placement.layout.name)
+		room.init(placement.layout.raw if placement.layout.has("raw") and placement.layout.raw != null else placement.layout.name, floor_level)
 		room.position = Vector2(placement.x, placement.y)
 		for door in placement.claimed_doors:
 			room.claim_door(door.x, door.y, door.kind)
@@ -269,6 +269,22 @@ static func generate_async(_branch_name, floor_level, progress_start = 82.0, pro
 	entity_grid.auto_tile_walls()
 	return entity_grid
 
+static func _pick_weighted_layout(layouts):
+	if layouts.is_empty():
+		return null
+	var total_weight = 0
+	for layout in layouts:
+		total_weight += max(1, int(layout.get("weight", 10)))
+	if total_weight <= 0:
+		return layouts[randi() % layouts.size()]
+	var roll = randi() % total_weight
+	var cumulative = 0
+	for layout in layouts:
+		cumulative += max(1, int(layout.get("weight", 10)))
+		if roll < cumulative:
+			return layout
+	return layouts[layouts.size() - 1]
+
 static func _prepare_layout_plan(_branch_name, floor_level):
 	var floor_index = max(0, floor_level - 1)
 	var settings = OD.DungeonSettings.get_settings()
@@ -280,6 +296,9 @@ static func _prepare_layout_plan(_branch_name, floor_level):
 	var eligible_layouts = OD.Database.get_room_layouts_for_floor(floor_index)
 	var tile_cache = _build_tile_cache(eligible_layouts)
 	var normal_layouts = []
+	var special_layouts = []
+	var shop_layouts = []
+	var zoo_layouts = []
 	var all_floor_layouts = []
 	for layout in eligible_layouts:
 		if not tile_cache.has(layout.id):
@@ -287,7 +306,13 @@ static func _prepare_layout_plan(_branch_name, floor_level):
 		if layout.name == "Starting Room":
 			continue
 		all_floor_layouts.append(layout)
-		if not layout.shop and not layout.zoo and not layout.special:
+		if layout.shop:
+			shop_layouts.append(layout)
+		elif layout.zoo:
+			zoo_layouts.append(layout)
+		elif layout.special:
+			special_layouts.append(layout)
+		else:
 			normal_layouts.append(layout)
 	if normal_layouts.is_empty():
 		normal_layouts = all_floor_layouts
@@ -321,11 +346,12 @@ static func _prepare_layout_plan(_branch_name, floor_level):
 		var floor_count = 0
 		var shops_placed = 0
 		var zoos_placed = 0
+		var specials_placed = 0
 		var placed_unique = {}
 
 		var first_layout = start_layout
 		if first_layout == null and not normal_layouts.is_empty():
-			first_layout = normal_layouts[randi() % normal_layouts.size()]
+			first_layout = _pick_weighted_layout(normal_layouts)
 		if first_layout == null:
 			break
 
@@ -340,19 +366,24 @@ static func _prepare_layout_plan(_branch_name, floor_level):
 		var max_shops = max(0, int(OD.Database.get_tweak("max shops", DEFAULT_MAX_SHOPS))) if gen_shops else 0
 		if floor_level == 1 or no_grind:
 			max_shops = min(1, max_shops)
+		var max_specials = 3 if no_grind else 5
 		while not open_doors.is_empty():
 			var source_door = open_doors.pop_front()
 			var target_kind = OPPOSITE_DOOR[source_door.kind]
 			for _attempt in range(MAX_DOOR_ATTEMPTS):
 				if all_floor_layouts.is_empty():
 					break
-				var candidate_layout = all_floor_layouts[randi() % all_floor_layouts.size()]
-				if candidate_layout.shop:
-					if shops_placed >= max_shops:
-						continue
-					if shops_placed >= 1 and randi() % 6 != 0:
-						continue
-				if candidate_layout.zoo and (not gen_zoo or zoos_placed >= 1):
+				var candidate_layout = null
+				var category_roll = randi() % 100
+				if shops_placed < max_shops and not shop_layouts.is_empty() and placements.size() >= 2 and category_roll < (14 if shops_placed == 0 else 4):
+					candidate_layout = shop_layouts[randi() % shop_layouts.size()]
+				elif gen_zoo and zoos_placed < 1 and not zoo_layouts.is_empty() and placements.size() >= 3 and category_roll < 20:
+					candidate_layout = zoo_layouts[randi() % zoo_layouts.size()]
+				elif specials_placed < max_specials and not special_layouts.is_empty() and placements.size() >= 1 and category_roll < 32:
+					candidate_layout = special_layouts[randi() % special_layouts.size()]
+				else:
+					candidate_layout = _pick_weighted_layout(normal_layouts)
+				if candidate_layout == null:
 					continue
 				if (candidate_layout.shop or candidate_layout.zoo or candidate_layout.special) and placed_unique.has(candidate_layout.name):
 					continue
@@ -380,6 +411,7 @@ static func _prepare_layout_plan(_branch_name, floor_level):
 					zoos_placed += 1
 					placed_unique[candidate_layout.name] = true
 				elif candidate_layout.special:
+					specials_placed += 1
 					placed_unique[candidate_layout.name] = true
 				break
 
@@ -421,7 +453,7 @@ static func _finalize_grid(prep, floor_level):
 	for index in range(best_placements.size()):
 		var placement = best_placements[index]
 		var room = Room.new()
-		room.init(placement.layout.raw if placement.layout.has("raw") and placement.layout.raw != null else placement.layout.name)
+		room.init(placement.layout.raw if placement.layout.has("raw") and placement.layout.raw != null else placement.layout.name, floor_level)
 		room.position = Vector2(placement.x, placement.y)
 		for door in placement.claimed_doors:
 			room.claim_door(door.x, door.y, door.kind)

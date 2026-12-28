@@ -269,7 +269,7 @@ static func handle_transform_monster(_effect, _spell_definition, _caster, _caste
 	var new_name = "Diggle"
 	if OD.Database.has_method("get_random_monster"):
 		for _try in range(10):
-			var picked = OD.Database.get_random_monster()
+			var picked = OD.Database.get_random_monster(entity_grid.floor_level)
 			if typeof(picked) == TYPE_DICTIONARY and picked.has("name"):
 				var candidate_name = str(picked.name)
 				if candidate_name != str(target.get("monster_name")) and OD.Database.get_monster(candidate_name) != null:

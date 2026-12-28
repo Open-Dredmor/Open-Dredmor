@@ -142,8 +142,69 @@ func _run_self_check():
 		failures.append("get_loot(weapon, floor 1) returned null")
 	else:
 		var w1_level = int(f1_weapon.get("level", 1))
-		if w1_level > 3:
+		if w1_level > 2:
 			failures.append("Floor 1 weapon level too high: " + str(w1_level))
+
+	for category_kind in ["weapon", "armour", "ring", "bolts", "thrown", "wand", "gem", "food", "booze", "potion", "artifact"]:
+		for _trial in range(25):
+			var raw_item = OD.Database.get_loot(category_kind, null, 1)
+			if raw_item == null:
+				failures.append("Floor 1 get_loot(" + category_kind + ") returned null")
+				break
+			var item_definition = OD.Database.get_item(str(raw_item.get("name", "")))
+			if item_definition == null:
+				failures.append("Missing item definition for " + str(raw_item.get("name", "")))
+				break
+			if int(item_definition.get("level", 1)) > 2:
+				failures.append("Floor 1 " + category_kind + " exceeded level 2: " + str(item_definition.name) + " (lvl " + str(item_definition.level) + ")")
+				break
+			if bool(item_definition.get("special", false)):
+				failures.append("Floor 1 " + category_kind + " returned special item: " + str(item_definition.name))
+				break
+			if category_kind != "artifact" and bool(item_definition.get("is_artifact", false)):
+				failures.append("Floor 1 non-artifact pool " + category_kind + " returned predefined artifact: " + str(item_definition.name))
+				break
+
+	var dagger_definition = OD.Database.get_item("Shiv")
+	if dagger_definition == null or dagger_definition.category != "weapon":
+		failures.append("Shiv (type 7) not classified as weapon")
+	var bolt_definition = OD.Database.get_item("Plastic Bolt")
+	if bolt_definition == null or bolt_definition.category != "bolts":
+		failures.append("Plastic Bolt (type 6) not classified as bolts")
+	var thrown_definition = OD.Database.get_item("Softball")
+	if thrown_definition == null or thrown_definition.category != "thrown":
+		failures.append("Softball (type 5) not classified as thrown")
+
+	for _trial in range(40):
+		var trap_definition = OD.Database.get_trap(null, 2)
+		if trap_definition == null or int(trap_definition.get("level", 1)) > 2:
+			failures.append("Floor 1 trap exceeded level 2: " + str(trap_definition.get("name", "null") if trap_definition != null else "null"))
+			break
+
+	for vending_type in ["boltvending", "craftvending", "drinkvending", "foodvending", "thrownvending"]:
+		var vending_element = DungeonElementScript.new()
+		vending_element.init(vending_type, null, { floor_level = 1 })
+		var vending_stock = vending_element.state_data.get("vending_stock", [])
+		if vending_stock.is_empty():
+			failures.append("Vending machine " + vending_type + " had empty stock")
+		for stock_item in vending_stock:
+			var stock_definition = OD.Database.get_item(str(stock_item.get("name", "")))
+			if stock_definition == null or int(stock_definition.get("level", 1)) > 2:
+				failures.append("Floor 1 " + vending_type + " stocked high-level item: " + str(stock_item.get("name", "")))
+			if vending_type == "thrownvending" and stock_definition != null and stock_definition.category != "thrown":
+				failures.append("thrownvending stocked non-thrown item: " + str(stock_definition.name))
+		vending_element.queue_free()
+
+	var shop_manager = ShopManager.new()
+	for _trial in range(40):
+		var shop_item = shop_manager.roll_shop_item(1)
+		if shop_item == null:
+			failures.append("Floor 1 roll_shop_item returned null")
+			break
+		var shop_definition = OD.Database.get_item(str(shop_item.get("name", "")))
+		if shop_definition == null or int(shop_definition.get("level", 1)) > 2 or bool(shop_definition.get("special", false)):
+			failures.append("Floor 1 shop rolled invalid item: " + str(shop_item.get("name", "")))
+			break
 
 	var f8_armour = OD.Database.get_loot("armour", null, 8)
 	if f8_armour == null:

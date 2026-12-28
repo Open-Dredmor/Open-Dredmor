@@ -38,31 +38,35 @@ func _init_element_state():
 		state_data["offerings"] = 0
 
 func _roll_vending_stock(vending_type):
-	var category = "food"
+	var floor_level = max(1, int(state_data.get("floor_level", 1)))
+	var categories = ["food"]
 	match vending_type:
 		"boltvending":
-			category = "bolts"
+			categories = ["bolts"]
 		"craftvending":
-			category = "component"
+			categories = ["component", "reagent"]
 		"drinkvending":
-			category = "potion"
+			categories = ["booze", "potion"]
 		"foodvending":
-			category = "food"
+			categories = ["food"]
 		"thrownvending":
-			category = "weapon"
-	var pool = OD.Database.get_items_by_category(category)
-	if pool.is_empty():
-		return []
+			categories = ["thrown"]
 	var stock = []
-	var count = min(4, pool.size())
-	for ii in range(count):
-		var item = pool[randi() % pool.size()]
-		var price = max(5, int(item.price) if item.price > 0 else 15)
+	for _ii in range(4):
+		var chosen_category = categories[randi() % categories.size()]
+		var raw_item = OD.Database.get_loot(chosen_category, null, floor_level)
+		if raw_item == null:
+			continue
+		var item = OD.Database.create_item_instance(raw_item)
+		if item == null:
+			continue
+		var price = max(5, int(item.price) if int(item.price) > 0 else 15)
 		stock.append({
 			name = item.name,
 			price = price,
 			icon = item.icon,
-			description = item.description
+			description = item.description,
+			level = item.level
 		})
 	return stock
 

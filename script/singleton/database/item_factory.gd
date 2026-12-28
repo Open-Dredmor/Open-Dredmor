@@ -2,7 +2,14 @@ extends RefCounted
 
 const ItemRepository = preload("res://script/singleton/database/item_repository.gd")
 
-static func _pick_level_filtered_entry(pool, loot_kind, floor_level):
+static func _sample_box_muller_level(floor_level, min_level, max_level, standard_deviation):
+	var uniform_first = max(0.0001, randf())
+	var uniform_second = randf()
+	var gaussian = sqrt(-2.0 * log(uniform_first)) * cos(TAU * uniform_second)
+	var rolled = int(round(float(floor_level) + gaussian * standard_deviation))
+	return clamp(rolled, min_level, max_level)
+
+static func _pick_level_filtered_entry(pool, loot_kind, floor_level, world_repo = null):
 	if pool.is_empty():
 		return null
 	var valid_entries = []
@@ -13,9 +20,16 @@ static func _pick_level_filtered_entry(pool, loot_kind, floor_level):
 	var source = valid_entries if not valid_entries.is_empty() else pool
 	if floor_level <= 0:
 		return source[randi() % source.size()]
-	var max_level = floor_level + 2
 	var is_gear = loot_kind in ["weapon", "armour", "artifact", "ring", "amulet", "bolts", "thrown"]
-	var min_level = max(1, floor_level - 3) if is_gear else 0
+	var max_level = floor_level + 1 if floor_level <= 2 else floor_level + 2
+	var min_level = max(1, floor_level - 2) if is_gear else 1
+	var standard_deviation = 1.40
+	if world_repo != null:
+		standard_deviation = float(world_repo.get_tweak("box muller std dev", 1.40))
+	elif OD.Database != null:
+		standard_deviation = float(OD.Database.get_tweak("box muller std dev", 1.40))
+	var target_level = _sample_box_muller_level(floor_level, min_level, max_level, standard_deviation)
+	var exact_matches = []
 	var tight = []
 	var capped = []
 	for entry in source:
@@ -24,13 +38,35 @@ static func _pick_level_filtered_entry(pool, loot_kind, floor_level):
 			capped.append(entry)
 			if entry_level >= min_level:
 				tight.append(entry)
+				if entry_level == target_level:
+					exact_matches.append(entry)
+	if not exact_matches.is_empty():
+		return exact_matches[randi() % exact_matches.size()]
 	if not tight.is_empty():
-		return tight[randi() % tight.size()]
+		var best_distance = 999
+		var nearest = []
+		for entry in tight:
+			var distance = abs(int(entry.get("level", 1)) - target_level)
+			if distance < best_distance:
+				best_distance = distance
+				nearest = [entry]
+			elif distance == best_distance:
+				nearest.append(entry)
+		return nearest[randi() % nearest.size()]
 	if not capped.is_empty():
 		return capped[randi() % capped.size()]
-	return source[randi() % source.size()]
+	var lowest_level = 999
+	var lowest_entries = []
+	for entry in source:
+		var entry_level = int(entry.get("level", 1))
+		if entry_level < lowest_level:
+			lowest_level = entry_level
+			lowest_entries = [entry]
+		elif entry_level == lowest_level:
+			lowest_entries.append(entry)
+	return lowest_entries[randi() % lowest_entries.size()]
 
-static func get_loot(item_repo, loot_kind, loot_sub_kind = null, floor_level = -1):
+static func get_loot(item_repo, loot_kind, loot_sub_kind = null, floor_level = -1, world_repo = null):
 	var lookup = item_repo.loot
 	if loot_sub_kind != null:
 		var sub_text = str(loot_sub_kind)
@@ -50,7 +86,7 @@ static func get_loot(item_repo, loot_kind, loot_sub_kind = null, floor_level = -
 	var pool = lookup[kind_key]
 	if typeof(pool) != TYPE_ARRAY or pool.is_empty():
 		return null
-	var picked = _pick_level_filtered_entry(pool, kind_key, floor_level)
+	var picked = _pick_level_filtered_entry(pool, kind_key, floor_level, world_repo)
 	if picked == null:
 		return null
 	return picked.get("raw", picked) if typeof(picked) == TYPE_DICTIONARY and picked.has("raw") else picked
@@ -250,7 +286,7 @@ static func _apply_artifact_bonuses(world_repo, instance, quality):
 	instance["sell_price"] = max(1, int(round(float(scaled_price) * sell_scaler)))
 
 static func create_artifact_instance(cache, item_repo, world_repo, base_item_or_definition = null, floor_level = 1, forced_quality = -1):
-	var quality = forced_quality if forced_quality > 0 else clamp(randi_range(1, 3) + int(floor_level / 2), 1, 10)
+	var quality = forced_quality if forced_quality > 0 else clamp(randi_range(1, 2) + int(floor_level / 2), 1, 10)
 	var chosen_definition = null
 	var is_predefined = false
 	if base_item_or_definition != null:
@@ -258,22 +294,22 @@ static func create_artifact_instance(cache, item_repo, world_repo, base_item_or_
 	else:
 		var use_predefined = (randi() % 100) < 25
 		if use_predefined:
-			var pre_raw = get_loot(item_repo, "artifact", null, floor_level)
-			if pre_raw != null:
-				chosen_definition = pre_raw
+			var predefined_raw = get_loot(item_repo, "artifact", null, floor_level, world_repo)
+			if predefined_raw != null:
+				chosen_definition = predefined_raw
 				is_predefined = true
 		if chosen_definition == null:
 			var gear_kind = "weapon" if randi() % 2 == 0 else "armour"
-			chosen_definition = get_loot(item_repo, gear_kind, null, floor_level)
+			chosen_definition = get_loot(item_repo, gear_kind, null, floor_level, world_repo)
 	if chosen_definition == null:
 		return null
 	var instance = create_item_instance(item_repo, world_repo, chosen_definition, 1)
 	if instance == null:
 		return null
 	if bool(instance.get("is_artifact", false)) or is_predefined:
-		var pre_quality = max(quality, int(instance.get("artifact_quality", 1)))
+		var predefined_quality = max(quality, int(instance.get("artifact_quality", 1)))
 		instance["is_artifact"] = true
-		instance["artifact_quality"] = pre_quality
+		instance["artifact_quality"] = predefined_quality
 		return instance
 	instance["name"] = generate_artifact_name(cache, instance.get("base_name", instance.get("name", "Relic")))
 	_apply_artifact_bonuses(world_repo, instance, quality)
@@ -282,18 +318,18 @@ static func create_artifact_instance(cache, item_repo, world_repo, base_item_or_
 static func roll_floor_loot(cache, item_repo, world_repo, floor_level = 1, loot_kind = "", artifact_chance = 0.04):
 	var chosen_kind = str(loot_kind).to_lower()
 	if chosen_kind == "":
-		var kinds = ["weapon", "armour", "ring", "amulet", "bolts", "food", "booze", "potion", "mushroom", "wand", "gem", "reagent", "component"]
+		var kinds = ["weapon", "armour", "ring", "amulet", "bolts", "thrown", "food", "booze", "potion", "mushroom", "wand", "gem", "reagent", "component"]
 		chosen_kind = kinds[randi() % kinds.size()]
 	if chosen_kind == "artifact":
-		var art_inst = create_artifact_instance(cache, item_repo, world_repo, null, floor_level)
-		return { kind = "item", item = art_inst } if art_inst != null else null
-	var raw_or_definition = get_loot(item_repo, chosen_kind, null, floor_level)
+		var artifact_instance = create_artifact_instance(cache, item_repo, world_repo, null, floor_level)
+		return { kind = "item", item = artifact_instance } if artifact_instance != null else null
+	var raw_or_definition = get_loot(item_repo, chosen_kind, null, floor_level, world_repo)
 	if raw_or_definition == null:
 		return null
 	var gear_kinds = ["weapon", "armour", "ring", "amulet"]
 	if chosen_kind in gear_kinds and artifact_chance > 0.0 and randf() < artifact_chance:
-		var art_inst = create_artifact_instance(cache, item_repo, world_repo, raw_or_definition, floor_level)
-		if art_inst != null:
-			return { kind = "item", item = art_inst }
-	var inst = create_item_instance(item_repo, world_repo, raw_or_definition, 1)
-	return { kind = "item", item = inst } if inst != null else null
+		var artifact_instance = create_artifact_instance(cache, item_repo, world_repo, raw_or_definition, floor_level)
+		if artifact_instance != null:
+			return { kind = "item", item = artifact_instance }
+	var item_instance = create_item_instance(item_repo, world_repo, raw_or_definition, 1)
+	return { kind = "item", item = item_instance } if item_instance != null else null

@@ -14,6 +14,78 @@ const CASE_NORMALIZATION_MAP = {
 	"templateDB": "templatedb"
 }
 
+static func _convert_rooms_dat_row(raw_row, target_width):
+	var converted = ""
+	for char_index in range(target_width):
+		var source_character = raw_row[char_index] if char_index < raw_row.length() else " "
+		match source_character:
+			"!", "|":
+				converted += "D"
+			"=", "-":
+				converted += "d"
+			"L", "R", "U", "D", "#":
+				converted += "#"
+			".", "*", "1", "2", "3", "4":
+				converted += "."
+			_:
+				converted += " "
+	return converted
+
+static func _finalize_rooms_dat_entry(room_name, probability, raw_rows, pack_id):
+	if room_name == "" or raw_rows.is_empty():
+		return null
+	var max_width = 0
+	for raw_row in raw_rows:
+		if raw_row.length() > max_width:
+			max_width = raw_row.length()
+	if max_width <= 0:
+		return null
+	var converted_rows = []
+	for raw_row in raw_rows:
+		converted_rows.append({ text = _convert_rooms_dat_row(raw_row, max_width) })
+	return {
+		name = room_name,
+		width = str(max_width),
+		height = str(converted_rows.size()),
+		row = converted_rows,
+		flags = {
+			minLevel = "0",
+			maxLevel = "99",
+			special = "0"
+		},
+		weight = max(1, probability),
+		_from_rooms_dat = true,
+		_pack_id = pack_id
+	}
+
+static func load_rooms_dat(absolute_path, pack_id):
+	var rooms = []
+	if not FileAccess.file_exists(absolute_path):
+		return rooms
+	var file = FileAccess.open(absolute_path, FileAccess.READ)
+	if file == null:
+		return rooms
+	var current_name = ""
+	var current_probability = 20
+	var current_rows = []
+	while not file.eof_reached():
+		var line = file.get_line().rstrip("\r\n")
+		if line.begins_with("N:"):
+			var completed = _finalize_rooms_dat_entry(current_name, current_probability, current_rows, pack_id)
+			if completed != null:
+				rooms.append(completed)
+			current_name = line.substr(2).strip_edges()
+			current_probability = 20
+			current_rows = []
+		elif line.begins_with("P:"):
+			current_probability = int(line.substr(2).strip_edges())
+		elif line.begins_with("R:"):
+			current_rows.append(line.substr(2))
+	var final_entry = _finalize_rooms_dat_entry(current_name, current_probability, current_rows, pack_id)
+	if final_entry != null:
+		rooms.append(final_entry)
+	return rooms
+
 static func load_xml_file(absolute_path):
 	if not FileAccess.file_exists(absolute_path):
 		return {}
@@ -81,9 +153,12 @@ static func load_pack_data(base_path, pack_id):
 
 	pack_data.quest_item_db = load_xml_file(base_path + "quests.xml")
 
+	var parsed_dat_rooms = load_rooms_dat(base_path + "rooms.dat", pack_id)
 	var parsed_rooms = normalize_keys(load_xml_file(base_path + "rooms.xml"))
 	if parsed_rooms.has("roomdb") and parsed_rooms.roomdb.has("room"):
-		pack_data.rooms = tag_entries_with_pack(OD.DataStructure.arrayify(parsed_rooms.roomdb.room), pack_id)
+		pack_data.rooms = parsed_dat_rooms + tag_entries_with_pack(OD.DataStructure.arrayify(parsed_rooms.roomdb.room), pack_id)
+	else:
+		pack_data.rooms = parsed_dat_rooms
 
 	pack_data.sound_db = load_xml_file(base_path + "soundfx.xml")
 	pack_data.speech_db = load_xml_file(base_path + "speech.xml")

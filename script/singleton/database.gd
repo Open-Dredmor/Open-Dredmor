@@ -158,11 +158,14 @@ func get_all_branches():
 func get_monster(monster_name):
 	return _world_repo.get_monster(monster_name)
 
-func get_random_monster():
-	return _world_repo.get_random_monster()
+func get_random_monster(floor_level = -1):
+	return _world_repo.get_random_monster(floor_level)
+
+func get_random_monster_for_floor(floor_level = 1):
+	return _world_repo.get_random_monster_for_floor(floor_level)
 
 func get_loot(loot_kind, loot_sub_kind = null, floor_level = -1):
-	return ItemFactory.get_loot(_item_repo, loot_kind, loot_sub_kind, floor_level)
+	return ItemFactory.get_loot(_item_repo, loot_kind, loot_sub_kind, floor_level, _world_repo)
 
 func get_craft_skill_key(tool_tag):
 	return _item_repo.get_craft_skill_key(tool_tag)
@@ -276,13 +279,22 @@ func get_trap(trap_name = null, max_level = 99):
 	var traps = get_items_by_category("trap")
 	if traps.is_empty():
 		return null
+	var min_level = max(1, int(max_level) - 3)
+	var tight = []
 	var eligible = []
 	for trap_entry in traps:
-		if trap_entry.level <= max_level:
+		if bool(trap_entry.get("special", false)):
+			continue
+		var trap_level = int(trap_entry.get("level", 1))
+		if trap_level <= max_level:
 			eligible.append(trap_entry)
-	if eligible.is_empty():
-		return traps[randi() % traps.size()]
-	return eligible[randi() % eligible.size()]
+			if trap_level >= min_level:
+				tight.append(trap_entry)
+	if not tight.is_empty():
+		return tight[randi() % tight.size()]
+	if not eligible.is_empty():
+		return eligible[randi() % eligible.size()]
+	return traps[randi() % traps.size()]
 
 func get_tweak(tweak_name, default_value = null):
 	return _world_repo.get_tweak(tweak_name, default_value)

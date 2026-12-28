@@ -17,14 +17,33 @@ func roll_shop_item(floor_level = 1):
 	var pool = OD.Database.get_all_items()
 	if pool.is_empty():
 		return null
-	var candidates = []
+	var max_level = floor_level + 1 if floor_level <= 2 else floor_level + 2
+	var min_level = max(1, floor_level - 2)
+	var tight_candidates = []
+	var capped_candidates = []
+	var lowest_level = 999
+	var lowest_candidates = []
 	for entry in pool:
-		if entry.price > 0 and entry.icon != "" and entry.level <= floor_level + 3:
-			candidates.append(entry)
-	if candidates.is_empty():
-		for entry in pool:
-			if entry.price > 0 and entry.icon != "":
-				candidates.append(entry)
+		if bool(entry.get("special", false)):
+			continue
+		var category = str(entry.get("category", "misc"))
+		if bool(entry.get("craft_output", false)) and category != "component" and category != "reagent":
+			continue
+		if bool(entry.get("is_artifact", false)):
+			continue
+		if int(entry.price) <= 0 or entry.icon == "" or not OD.Load.exists(entry.icon):
+			continue
+		var entry_level = int(entry.get("level", 1))
+		if entry_level <= max_level:
+			capped_candidates.append(entry)
+			if entry_level >= min_level:
+				tight_candidates.append(entry)
+		if entry_level < lowest_level:
+			lowest_level = entry_level
+			lowest_candidates = [entry]
+		elif entry_level == lowest_level:
+			lowest_candidates.append(entry)
+	var candidates = tight_candidates if not tight_candidates.is_empty() else (capped_candidates if not capped_candidates.is_empty() else lowest_candidates)
 	if candidates.is_empty():
 		return null
 	var picked = candidates[randi() % candidates.size()]
