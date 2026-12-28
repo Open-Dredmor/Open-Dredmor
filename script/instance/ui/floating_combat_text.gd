@@ -16,7 +16,6 @@ const STAGGER_WINDOW_MS = 450
 const STAGGER_STEP_Y = 20.0
 
 static var _cell_stamps = {}
-static var _texture_cache = {}
 
 static func _next_stagger_offset(grid_position):
 	var now_milliseconds = Time.get_ticks_msec()
@@ -60,7 +59,7 @@ static func spawn_badge(host_node, layer_node, grid_position, badge_key):
 	if host_node == null or layer_node == null:
 		return false
 	var path = BADGE_PATHS.get(str(badge_key), "")
-	var badge_texture = UiHelpers.load_texture(path, _texture_cache)
+	var badge_texture = UiHelpers.load_texture(path)
 	if badge_texture == null:
 		return false
 	var texture_size = badge_texture.get_size()

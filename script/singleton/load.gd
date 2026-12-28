@@ -367,7 +367,7 @@ func sprite_palette(relative_path):
 
 # Pro Motion SPR spec
 # https://www.cosmigo.com/promotion/docs/onlinehelp/TechnicalInfos.htm
-func _pro_motion_sprite_frames(relative_path, palette_path = null):
+func _pro_motion_sprite_images(relative_path, palette_path = null):
 	var absolute_path = resolve(relative_path)
 	var file = FileAccess.open(absolute_path, FileAccess.READ)
 	if file == null:
@@ -413,10 +413,25 @@ func _pro_motion_sprite_frames(relative_path, palette_path = null):
 				alpha = _trans_chunk[jj]
 			pixels[out_index + 3] = alpha
 
-		var img = Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, pixels)
-		var image_texture = ImageTexture.create_from_image(img)
-		frame_list.append({ texture = image_texture, delay_milliseconds = frame.delay_milliseconds })
+		var frame_image = Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, pixels)
+		frame_list.append({ image = frame_image, delay_milliseconds = frame.delay_milliseconds })
 
+	return frame_list
+
+func sprite_first_image(relative_path, palette_path = null):
+	var frame_images = _pro_motion_sprite_images(relative_path, palette_path)
+	if frame_images == null or frame_images.is_empty():
+		return null
+	return frame_images[0].image
+
+func _pro_motion_sprite_frames(relative_path, palette_path = null):
+	var frame_images = _pro_motion_sprite_images(relative_path, palette_path)
+	if frame_images == null:
+		return null
+	var frame_list = []
+	for frame_entry in frame_images:
+		var image_texture = ImageTexture.create_from_image(frame_entry.image)
+		frame_list.append({ texture = image_texture, delay_milliseconds = frame_entry.delay_milliseconds })
 	return frame_list
 
 func _xml_sprite_frames(relative_path):

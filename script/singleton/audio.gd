@@ -79,6 +79,15 @@ func setup(root):
 		apply_volume_settings()
 		_state = States.Stopped
 	
+func _exit_tree():
+	stop()
+	if _audio_player != null and is_instance_valid(_audio_player):
+		_audio_player.stream = null
+	_current_stream = null
+	for player in _sfx_players:
+		if is_instance_valid(player):
+			player.stream = null
+
 func stop():
 	_state = States.Stopped
 	_next_loop_stream = null
@@ -106,7 +115,8 @@ func play(audio_stream, loop_stream = null):
 			_current_stream = audio_stream
 			_audio_player.stream = audio_stream
 			_audio_player.play()
-		if _state != States.Playing:
+			_state = States.Playing
+		elif _state != States.Playing:
 			_audio_player.play()
 			_state = States.Playing
 

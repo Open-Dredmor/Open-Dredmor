@@ -500,44 +500,50 @@ func graphical_cursor_enabled():
 		return true
 	return bool(result)
 
-func _load_cursor_texture(relative_path):
+const CURSOR_SHAPES = [
+	Input.CURSOR_ARROW,
+	Input.CURSOR_IBEAM,
+	Input.CURSOR_POINTING_HAND,
+	Input.CURSOR_CROSS,
+	Input.CURSOR_WAIT,
+	Input.CURSOR_BUSY,
+	Input.CURSOR_DRAG,
+	Input.CURSOR_CAN_DROP,
+	Input.CURSOR_FORBIDDEN
+]
+
+func _exit_tree():
+	clear_cursor_settings()
+
+func _load_cursor_image(relative_path):
 	if OD.Load == null or not OD.Load.exists(relative_path):
 		return null
-	var frames = OD.Load._pro_motion_sprite_frames(relative_path)
-	if frames == null or frames.is_empty():
-		return null
-	return frames[0].texture
+	return OD.Load.sprite_first_image(relative_path)
+
+func clear_cursor_settings():
+	if DisplayServer.get_name() == "headless":
+		return
+	for shape in CURSOR_SHAPES:
+		Input.set_custom_mouse_cursor(null, shape)
 
 func apply_cursor_settings():
 	if DisplayServer.get_name() == "headless":
 		return
-	var cursor_shapes = [
-		Input.CURSOR_ARROW,
-		Input.CURSOR_IBEAM,
-		Input.CURSOR_POINTING_HAND,
-		Input.CURSOR_CROSS,
-		Input.CURSOR_WAIT,
-		Input.CURSOR_BUSY,
-		Input.CURSOR_DRAG,
-		Input.CURSOR_CAN_DROP,
-		Input.CURSOR_FORBIDDEN
-	]
 	if not graphical_cursor_enabled():
-		for shape in cursor_shapes:
-			Input.set_custom_mouse_cursor(null, shape)
+		clear_cursor_settings()
 		return
 	var install_directory = dredmor_install_dir()
 	if install_directory == null or install_directory == "":
 		return
-	var arrow_texture = _load_cursor_texture("ui/cursor.spr")
-	if arrow_texture == null:
+	var arrow_image = _load_cursor_image("ui/cursor.spr")
+	if arrow_image == null:
 		return
-	var hand_texture = _load_cursor_texture("ui/cursor_shiny.spr")
-	if hand_texture == null:
-		hand_texture = arrow_texture
-	for shape in cursor_shapes:
-		var shape_texture = hand_texture if shape == Input.CURSOR_POINTING_HAND else arrow_texture
-		Input.set_custom_mouse_cursor(shape_texture, shape, Vector2.ZERO)
+	var hand_image = _load_cursor_image("ui/cursor_shiny.spr")
+	if hand_image == null:
+		hand_image = arrow_image
+	for shape in CURSOR_SHAPES:
+		var shape_image = hand_image if shape == Input.CURSOR_POINTING_HAND else arrow_image
+		Input.set_custom_mouse_cursor(shape_image, shape, Vector2.ZERO)
 
 func apply_display_settings():
 	if DisplayServer.get_name() == "headless":
