@@ -739,6 +739,14 @@ func toggle_pause_menu():
 				_dungeon.save_game()
 			_close_pause_menu()
 			OD.Scenes.goto(OD.Scenes.MAIN_MENU),
+		on_settings_saved = func():
+			if _dungeon != null and is_instance_valid(_dungeon):
+				var input_mapper = _dungeon.get_input_mapper()
+				if input_mapper != null and input_mapper.has_method("sync_from_settings"):
+					input_mapper.sync_from_settings()
+				var gamepad_invoker = _dungeon.get_gamepad_invoker()
+				if gamepad_invoker != null and gamepad_invoker.has_method("sync_from_settings"):
+					gamepad_invoker.sync_from_settings(),
 		on_close = func(): _pause_dialog = null
 	})
 	add_child(_pause_dialog)

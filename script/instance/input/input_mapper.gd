@@ -27,18 +27,27 @@ func is_action_key(action_name, keycode):
 		return false
 	return keycode in _key_bindings[action_name]
 
+const SECONDARY_KEY_BINDINGS = {
+	move_left = [KEY_LEFT, KEY_KP_4],
+	move_right = [KEY_RIGHT, KEY_KP_6],
+	move_up = [KEY_UP, KEY_KP_8],
+	move_down = [KEY_DOWN, KEY_KP_2],
+	wait = [KEY_PERIOD, KEY_KP_5]
+}
+
 func sync_from_settings():
 	if OD.Settings == null or not OD.Settings.has_method("get_keybinds"):
 		return
 	var binds = OD.Settings.get_keybinds()
-	for action_name in ["move_up", "move_down", "move_left", "move_right", "wait"]:
+	for action_name in SECONDARY_KEY_BINDINGS.keys():
 		if not binds.has(action_name):
 			continue
 		var primary = int(binds[action_name])
-		var existing = _key_bindings.get(action_name, []).duplicate()
-		if not (primary in existing):
-			existing.insert(0, primary)
-			_key_bindings[action_name] = existing
+		var updated_bindings = [primary]
+		for secondary_key in SECONDARY_KEY_BINDINGS[action_name]:
+			if not (secondary_key in updated_bindings):
+				updated_bindings.append(secondary_key)
+		_key_bindings[action_name] = updated_bindings
 
 func translate_camera_input(event):
 	if event is InputEventKey and event.is_pressed():
